@@ -1,0 +1,16 @@
+python-telegram-bot==21.6
+ffmpeg-python
+faster-whisper
+ctranslate2
+argos-translate
+piper-tts
+torch==2.0.1
+torchaudio==2.0.2
+numpy==1.26.4
+scipy==1.10.1
+librosa
+faiss-cpu
+soundfile
+requests
+tqdm
+redis>=5.0.0
