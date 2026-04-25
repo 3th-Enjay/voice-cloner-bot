@@ -1,8 +1,9 @@
 python-telegram-bot==21.6
+python-dotenv
 ffmpeg-python
 faster-whisper
 ctranslate2
-argos-translate
+argostranslate
 piper-tts
 torch==2.0.1
 torchaudio==2.0.2

@@ -33,11 +33,30 @@ class WhisperCPU(ASRInterface):
     def _cleanup_text(text: str) -> str:
         return " ".join(text.strip().split())
 
+    def transcribe_detailed(self, audio_path: str) -> dict[str, str]:
+        model = self._ensure_model()
+        segments, info = model.transcribe(
+            audio_path,
+            language=self.language,
+            beam_size=self.beam_size,
+            vad_filter=True,
+        )
+        raw_text = " ".join(segment.text for segment in segments if segment.text)
+        info_language = getattr(info, "language", None)
+        return {
+            "text": self._cleanup_text(raw_text),
+            "language": str(info_language or self.language or "").strip().lower(),
+        }
+
     def transcribe(self, audio_path: str) -> str:
+        return self.transcribe_detailed(audio_path)["text"]
+
+    def translate_to_english(self, audio_path: str, source_lang: Optional[str] = None) -> str:
         model = self._ensure_model()
         segments, _ = model.transcribe(
             audio_path,
-            language=self.language,
+            task="translate",
+            language=source_lang or None,
             beam_size=self.beam_size,
             vad_filter=True,
         )

@@ -1,8 +1,9 @@
 """
-Download and install offline assets: Argos language pairs (en→es, en→uk, en→de).
+Download and install offline assets: Argos language pairs (en->es, en->uk, en->de, uk->en).
 
 faster-whisper: model files download on first transcription (cached by the library).
-Piper: place `.onnx` (+ optional `.onnx.json`) under `models/piper/` — see Rhasspy Piper voices.
+Piper: place `.onnx` (+ optional `.onnx.json`) under `models/piper/` or use the external
+`C:\\PIPER` install configured in `.env`.
 RVC: add `.pth` / `.index` under `models/rvc/` when enabling ENABLE_RVC.
 """
 
@@ -15,6 +16,7 @@ TARGET_PAIRS = [
     ("en", "es"),
     ("en", "uk"),
     ("en", "de"),
+    ("uk", "en"),
 ]
 
 
@@ -22,8 +24,11 @@ def main() -> None:
     try:
         import argostranslate.package as package
     except ImportError:
-        print("Install argostranslate first: pip install argos-translate", file=sys.stderr)
-        sys.exit(1)
+        print("Installing argostranslate...")
+        import subprocess
+
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "argostranslate"])
+        import argostranslate.package as package
 
     print("Updating Argos package index...")
     package.update_package_index()

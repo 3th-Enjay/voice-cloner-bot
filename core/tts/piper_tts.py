@@ -39,6 +39,13 @@ class PiperTTS(TTSInterface):
             f"Set PIPER_MODEL_{target_lang.upper()} or PIPER_MODEL_PATH."
         )
 
+    @staticmethod
+    def _resolve_config(model_file: str) -> Optional[str]:
+        config_file = f"{model_file}.json"
+        if Path(config_file).is_file():
+            return config_file
+        return None
+
     def synthesize(self, text: str, target_lang: str) -> str:
         if not shutil.which(self.piper_binary):
             raise RuntimeError(
@@ -56,17 +63,19 @@ class PiperTTS(TTSInterface):
             "--output_file",
             output_path,
         ]
+        model_config = self._resolve_config(model_file)
+        if model_config:
+            cmd.extend(["--config", model_config])
 
         result = subprocess.run(
             cmd,
-            input=clean_text,
+            input=clean_text.encode("utf-8"),
             capture_output=True,
-            text=True,
             check=False,
         )
         if result.returncode != 0:
             raise RuntimeError(
-                f"Piper synthesis failed with code {result.returncode}: {result.stderr.strip()}"
+                f"Piper synthesis failed with code {result.returncode}: {result.stderr.decode('utf-8', errors='replace').strip()}"
             )
         return output_path
 

@@ -1,5 +1,5 @@
-import os
+from config.settings import settings
 
 
-TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TOKEN = settings.telegram_bot_token
 

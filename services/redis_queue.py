@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any, Optional
 
 import redis
@@ -12,8 +13,10 @@ logger = get_logger(__name__)
 
 class RedisJobQueue:
     """
-    Multi-process-safe FIFO queue using Redis lists.
-    Push: RPUSH (tail), Pop: LPOP (head) -> FIFO order.
+    Multi-process-safe queue using Redis lists with processing list for recovery.
+    - Main queue (LPUSH/RPOP): FIFO order
+    - Processing list: tracks jobs in-flight
+    - DLQ: dead letter queue for failed jobs
     """
 
     def __init__(
@@ -24,6 +27,8 @@ class RedisJobQueue:
         client: Optional[redis.Redis] = None,
     ):
         self._key = key
+        self._processing_key = f"{key}:processing"
+        self._dlq_key = f"{key}:dlq"
         self._client = client or redis.from_url(url, decode_responses=True)
 
     def push(self, item: dict[str, Any]) -> None:
@@ -35,7 +40,10 @@ class RedisJobQueue:
         if raw is None:
             return None
         try:
-            return json.loads(raw)
+            job = json.loads(raw)
+            # Track as processing
+            self._client.rpush(self._processing_key, raw)
+            return job
         except json.JSONDecodeError as exc:
             logger.error("Bad JSON in Redis queue, dropping message: %s", exc)
             return None
@@ -51,7 +59,10 @@ class RedisJobQueue:
             return None
         _, raw = result
         try:
-            return json.loads(raw)
+            job = json.loads(raw)
+            # Track as processing
+            self._client.rpush(self._processing_key, raw)
+            return job
         except json.JSONDecodeError as exc:
             logger.error("Bad JSON in Redis queue, dropping message: %s", exc)
             return None
@@ -65,3 +76,64 @@ class RedisJobQueue:
             except json.JSONDecodeError:
                 continue
         return out
+
+    def update_job(self, job: dict[str, Any]) -> None:
+        """Remove job from processing list after completion."""
+        job_id = job.get("id")
+        if not job_id:
+            return
+        # Get all processing jobs and remove the one matching this ID
+        processing = self._client.lrange(self._processing_key, 0, -1)
+        for raw in processing:
+            try:
+                item = json.loads(raw)
+                if item.get("id") == job_id:
+                    self._client.lrem(self._processing_key, 0, raw)
+                    break
+            except json.JSONDecodeError:
+                continue
+
+    def recover_stuck_jobs(self, timeout_sec: int) -> list[dict[str, Any]]:
+        """Recover jobs stuck in processing (not updated for timeout_sec)."""
+        now = time.time()
+        recovered = []
+
+        processing = self._client.lrange(self._processing_key, 0, -1)
+        for raw in processing:
+            try:
+                job = json.loads(raw)
+                started_at = job.get("started_at")
+                if started_at and (now - float(started_at)) > timeout_sec:
+                    # Move back to queue
+                    self._client.rpush(self._key, raw)
+                    self._client.lrem(self._processing_key, 0, raw)
+                    recovered.append(job)
+            except json.JSONDecodeError:
+                continue
+
+        return recovered
+
+    def move_to_dlq(self, job: dict[str, Any]) -> None:
+        """Move job to dead letter queue."""
+        payload = json.dumps(job, ensure_ascii=False)
+        self._client.rpush(self._dlq_key, payload)
+        # Remove from processing
+        job_id = job.get("id")
+        if job_id:
+            processing = self._client.lrange(self._processing_key, 0, -1)
+            for raw in processing:
+                try:
+                    item = json.loads(raw)
+                    if item.get("id") == job_id:
+                        self._client.lrem(self._processing_key, 0, raw)
+                        break
+                except json.JSONDecodeError:
+                    continue
+        logger.info(
+            {
+                "event": "job_moved_to_dlq",
+                "job_id": job.get("id"),
+                "error": job.get("error"),
+            }
+        )
+

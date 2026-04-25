@@ -1,11 +1,11 @@
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from config.languages import LANGS
-
 
 def language_selection_keyboard() -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton(f"{LANGS[code]} ({code})", callback_data=f"set_lang:{code}")]
-        for code in ("uk", "es", "de")
+        [InlineKeyboardButton("🇬🇧 English", callback_data="set_lang:en")],
+        [InlineKeyboardButton("🇺🇦 Ukrainian", callback_data="set_lang:uk")],
+        [InlineKeyboardButton("🇪🇸 Spanish", callback_data="set_lang:es")],
+        [InlineKeyboardButton("🇩🇪 German", callback_data="set_lang:de")],
     ]
     return InlineKeyboardMarkup(rows)
